@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { sql } from "drizzle-orm";
 import { createDb, type Database } from "./db";
+import { portfolioRoute } from "./routes/portfolio";
+
+
 
 export interface WorkerBindings {
   DATABASE_URL: string;
@@ -37,5 +40,8 @@ app.get("/health", async (c) => {
     hasGeminiKey: Boolean(c.env.GEMINI_API_KEY),
   });
 });
+
+
+app.route("/portfolio", portfolioRoute);
 
 export default app;
