@@ -3,8 +3,9 @@ import { cors } from "hono/cors";
 import { sql } from "drizzle-orm";
 import { createDb, type Database } from "./db";
 import { portfolioRoute } from "./routes/portfolio";
-
-
+import { productRoute } from "./routes/product";
+import { evaluateRoute } from "./routes/evaluate";
+import { hindsightRoute } from "./routes/hindsight";
 
 export interface WorkerBindings {
   DATABASE_URL: string;
@@ -41,7 +42,9 @@ app.get("/health", async (c) => {
   });
 });
 
-
 app.route("/portfolio", portfolioRoute);
+app.route("/product", productRoute);
+app.route("/evaluate", evaluateRoute);
+app.route("/hindsight", hindsightRoute);
 
 export default app;
