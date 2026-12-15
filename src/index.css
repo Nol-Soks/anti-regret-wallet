@@ -1,16 +1,46 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #0a0a0a;
-  --color-surface: #141414;
-  --color-ink: #f3f2ee;
-  --color-muted: #9a9891;
-  --color-accent: #d4a373;
+  --color-paper: #f4f1ea;
+  --color-card: #fbf9f4;
+  --color-recessed: #ebe6dc;
+  --color-ink: #141413;
+  --color-muted: #636058;
+  --color-signal: #d94e1f;
+  --color-emerald-ink: #15614e;
+  --color-amber-ink: #b45309;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+@layer base {
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    background-image: radial-gradient(rgba(20, 20, 19, 0.08) 1px, transparent 1px);
+    background-size: 18px 18px;
+    -webkit-font-smoothing: antialiased;
+  }
 }
 
-body {
-  background-color: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
+.hw-panel {
+  background-color: var(--color-card);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 4px 4px 0px var(--color-ink);
+}
+
+.hw-btn {
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 2px 2px 0px var(--color-ink);
+  transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease;
+}
+
+.hw-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px var(--color-ink);
+}
+
+.hw-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0px 0px 0px var(--color-ink);
 }

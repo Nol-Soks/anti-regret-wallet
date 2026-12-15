@@ -1,174 +1,213 @@
-import { useState } from "react";
-import { History, Copy, Check, Loader2 } from "lucide-react";
+import React, { useState } from "react";
+import { History, Copy, Check, ArrowUpRight, AlertCircle } from "lucide-react";
 import { runHindsight, type HindsightResponse } from "../lib/api";
 
-const COINS = ["SOL", "BTC", "ETH", "BONK", "JUP"] as const;
-
 interface HindsightCardProps {
-  defaultProductName: string;
-  defaultPriceUsd: number;
+  productName: string;
+  priceUsd: number;
 }
 
-export function HindsightCard({
-  defaultProductName,
-  defaultPriceUsd,
-}: HindsightCardProps) {
-  const [symbol, setSymbol] = useState<(typeof COINS)[number]>("SOL");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const HINDSIGHT_COINS = ["SOL", "BTC", "ETH", "BONK", "JUP"] as const;
+
+export const HindsightCard: React.FC<HindsightCardProps> = ({
+  productName,
+  priceUsd,
+}) => {
+  const [selectedCoin, setSelectedCoin] = useState<string>("SOL");
   const [data, setData] = useState<HindsightResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  async function handleSimulate(nextSymbol = symbol) {
-    setSymbol(nextSymbol);
-    setLoading(true);
+  const handleRunHindsight = async (coinToRun = selectedCoin) => {
+    const cleanName = productName.trim() || "this item";
+    if (!priceUsd || priceUsd <= 0) {
+      setError("Enter a valid USD price above $0 to run hindsight.");
+      return;
+    }
+
+    setSelectedCoin(coinToRun);
+    setIsLoading(true);
     setError(null);
+    setCopied(false);
+
     try {
       const res = await runHindsight({
-        symbol: nextSymbol,
-        productName: defaultProductName || "MacBook Air M4",
-        priceUsd: defaultPriceUsd > 0 ? defaultPriceUsd : 1199,
+        symbol: coinToRun,
+        productName: cleanName,
+        priceUsd,
       });
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run hindsight");
+      setError(err instanceof Error ? err.message : "Failed to compute 12-month hindsight.");
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
-  }
+  };
+  const formatUsd = (val: number) =>
+    Math.abs(val).toLocaleString("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
 
-  function handleCopyPost() {
+  const formatTokens = (val: number) => {
+    if (val >= 1000) return val.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    if (val >= 1) return val.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    return val.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  };
+
+  const handleCopyForX = async () => {
     if (!data) return;
-    const text = `If I bought a ${data.productName} ($${data.originalPriceUsd}) with ${data.symbol} 12 months ago (${data.tokensWouldHaveSpent} ${data.symbol}), its effective cost today would be $${data.effectiveCostToday.toLocaleString()}. ${data.verdict}`;
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
+    const costMore = data.deltaUsd > 0;
+    const deltaText = costMore
+      ? `+$${Math.abs(data.deltaUsd).toFixed(2)} more than sticker price`
+      : `saved $${Math.abs(data.deltaUsd).toFixed(2)} vs holding`;
+
+    const shareText = [
+      `12-Month Crypto Spending Hindsight (${data.symbol}):`,
+      `Buying a $${data.originalPriceUsd.toFixed(0)} ${data.productName} with ${formatTokens(data.tokensWouldHaveSpent)} ${data.symbol} 12 months ago effectively costs $${data.effectiveCostToday.toFixed(2)} today (${data.multiple.toFixed(2)}x — ${deltaText}).`,
+      `${data.verdict}`,
+      `Checked via Wealth Translator`,
+    ].join("\n\n");
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("Unable to copy to clipboard.");
+    }
+  };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#141414] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#d4a373]">
-            <History className="h-3.5 w-3.5" />
-            12-Month Hindsight Check
-          </p>
-          <h3 className="mt-1 text-lg font-semibold text-[#f3f2ee]">
-            What if you bought {defaultProductName || "this"} last year?
-          </h3>
+    <section className="hw-panel">
+      <div className="border-b-[1.5px] border-ink px-5 py-3 bg-recessed flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <History className="w-3.5 h-3.5" />
+          <span className="font-mono text-[11px] font-bold uppercase tracking-widest">
+            03 // 12-MONTH HINDSIGHT TIME-CAPSULE
+          </span>
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {COINS.map((coin) => (
-            <button
-              key={coin}
-              type="button"
-              disabled={loading}
-              onClick={() => handleSimulate(coin)}
-              className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
-                symbol === coin && data
-                  ? "border-[#d4a373] bg-[#d4a373]/15 text-[#f3f2ee]"
-                  : "border-white/10 bg-[#0d0d0d] text-[#9a9891] hover:border-white/25 hover:text-[#f3f2ee]"
-              }`}
-            >
-              {coin}
-            </button>
-          ))}
-        </div>
+        <span className="font-mono text-[10px] uppercase text-muted">
+          WORKS WITH OR WITHOUT WALLET
+        </span>
       </div>
 
-      {!data && !loading && !error && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-dashed border-white/10 bg-[#0d0d0d] p-4">
-          <p className="text-xs text-[#9a9891]">
-            Pick any coin above to calculate the effective cost today of buying{" "}
-            <span className="text-[#f3f2ee]">{defaultProductName}</span> ($
-            {defaultPriceUsd}) 12 months ago.
-          </p>
-          <button
-            type="button"
-            onClick={() => handleSimulate(symbol)}
-            className="shrink-0 rounded-lg bg-[#d4a373] px-3.5 py-2 text-xs font-semibold text-[#0a0a0a] transition hover:brightness-110"
-          >
-            Run Hindsight
-          </button>
-        </div>
-      )}
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold tracking-tight">
+              What if you bought{" "}
+              <span className="underline decoration-signal decoration-2 underline-offset-4">
+                {productName.trim() || "this item"}
+              </span>{" "}
+              12 months ago?
+            </h2>
+            <p className="font-mono text-xs text-muted mt-1">
+              Select an asset to simulate historical token spend at $
+              {(priceUsd || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })} USD:
+            </p>
+          </div>
 
-      {loading && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/5 bg-[#0d0d0d] p-4 text-xs text-[#9a9891]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#d4a373]" />
-          Checking historical {symbol} price from 12 months ago...
-        </div>
-      )}
-
-      {error && <p className="mt-3 text-xs text-rose-400">{error}</p>}
-
-      {data && !loading && (
-        <div className="mt-5 rounded-xl border border-[#d4a373]/25 bg-[#0a0a0a] p-5">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-[#9a9891]">
-                Spent 12 Months Ago
-              </p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#f3f2ee]">
-                {data.tokensWouldHaveSpent} {data.symbol}
-              </p>
-              <p className="text-xs text-[#9a9891]">
-                @ ${data.price1yAgo.toLocaleString()}/{data.symbol}
-              </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center border-[1.5px] border-ink bg-paper p-0.5">
+              {HINDSIGHT_COINS.map((coin) => {
+                const active = selectedCoin === coin;
+                return (
+                  <button
+                    key={coin}
+                    type="button"
+                    onClick={() => handleRunHindsight(coin)}
+                    disabled={isLoading}
+                    className={`px-2.5 py-1.5 font-mono text-xs font-bold transition-colors cursor-pointer ${
+                      active ? "bg-ink text-card" : "text-ink hover:bg-recessed"
+                    }`}
+                  >
+                    {coin}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-[#9a9891]">
-                Effective Cost Today
-              </p>
-              <p
-                className={`mt-1 font-mono text-2xl font-semibold ${
-                  data.deltaUsd > 0 ? "text-rose-400" : "text-emerald-400"
-                }`}
-              >
-                ${data.effectiveCostToday.toLocaleString()}
-              </p>
-              <p className="text-xs text-[#9a9891]">
-                {data.multiple}x original sticker price
-              </p>
-            </div>
-            <div className="flex flex-col items-start justify-between sm:items-end">
-              <p className="text-[11px] uppercase tracking-wider text-[#9a9891]">
-                Net Difference
-              </p>
-              <p
-                className={`font-mono text-lg font-semibold ${
-                  data.deltaUsd > 0 ? "text-rose-400" : "text-emerald-400"
-                }`}
-              >
-                {data.deltaUsd > 0 ? "+" : "-"}$
-                {Math.abs(data.deltaUsd).toLocaleString()}
-              </p>
+
+            <button
+              type="button"
+              onClick={() => handleRunHindsight(selectedCoin)}
+              disabled={isLoading}
+              className="hw-btn bg-signal text-white px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+            >
+              {isLoading ? "Simulating..." : "Run Hindsight"}
+            </button>
+          </div>
+        </div>
+        {error && (
+          <div className="mt-4 border border-signal bg-[#FDECE8] text-signal px-3.5 py-2 font-mono text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {data && (
+          <div className="mt-5 border-[1.5px] border-ink bg-paper p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-dashed border-ink/40">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-widest text-muted">
+                  HISTORICAL SPEND AUDIT // {data.symbol} @ ${data.price1yAgo.toFixed(2)} (12M AGO)
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-3">
+                  <span className="font-mono text-2xl sm:text-3xl font-bold tabular-nums">
+                    {formatUsd(data.effectiveCostToday)}
+                  </span>
+                  <span className="font-mono text-xs px-2 py-0.5 border border-ink bg-card font-bold tabular-nums">
+                    {data.multiple.toFixed(2)}x
+                  </span>
+                  <span
+                    className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 border ${
+                      data.deltaUsd > 0
+                        ? "border-signal bg-[#FDECE8] text-signal"
+                        : "border-emerald-ink bg-[#E6F2EE] text-emerald-ink"
+                    }`}
+                  >
+                    {data.deltaUsd > 0
+                      ? `+${formatUsd(data.deltaUsd)} REGRET COST`
+                      : `-${formatUsd(data.deltaUsd)} NET SAVED`}
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={handleCopyPost}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-[#f3f2ee] transition hover:border-[#d4a373]"
+                onClick={handleCopyForX}
+                className="hw-btn bg-card text-ink px-3.5 py-2 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
               >
                 {copied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    Copied
+                    <Check className="w-3.5 h-3.5 text-emerald-ink" />
+                    <span>Copied Post</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Post for X
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Post for X</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
                   </>
                 )}
               </button>
             </div>
-          </div>
 
-          <p className="mt-4 border-t border-white/10 pt-3 text-xs text-[#f3f2ee]/85">
-            {data.verdict}
-          </p>
-        </div>
-      )}
+            <div className="pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs sm:text-sm font-medium text-ink leading-relaxed">
+                {data.verdict}
+              </p>
+              <div className="font-mono text-[11px] text-muted shrink-0 tabular-nums">
+                SPENT: {formatTokens(data.tokensWouldHaveSpent)} {data.symbol} (NOW{" "}
+                {formatUsd(data.currentPrice)}/ea)
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
-}
+};

@@ -1,97 +1,163 @@
-import { useState, useEffect } from "react";
-import { ShieldCheck, AlertTriangle, TrendingUp, Layers } from "lucide-react";
-import type { EvaluateResponse } from "../lib/api";
+import React, { useState, useEffect } from "react";
+import {
+  CheckCircle2,
+  AlertTriangle,
+  ShieldAlert,
+  Split,
+  TrendingDown,
+  TrendingUp,
+  Minus,
+  Layers,
+} from "lucide-react";
 import type { EvaluatedAsset } from "../shared/types";
+import type { EvaluateResponse } from "../lib/api";
+
+
 
 interface VerdictDashboardProps {
   result: EvaluateResponse;
 }
 
-function regretTone(score: number) {
-  if (score >= 7) return { bar: "bg-rose-500", text: "text-rose-400", label: "High Regret Risk" };
-  if (score >= 3.5) return { bar: "bg-[#d4a373]", text: "text-[#d4a373]", label: "Moderate Regret" };
-  return { bar: "bg-emerald-500", text: "text-emerald-400", label: "Low Regret" };
-}
+export const VerdictDashboard: React.FC<VerdictDashboardProps> = ({ result }) => {
+  const { productName, aiExplanation, evaluation } = result;
+  const {
+    purchasePriceUsd,
+    canAffordTotal,
+    canCoverWithSingleAsset,
+    bestAsset,
+    worstAsset,
+    splitPlan,
+    assets,
+  } = evaluation;
 
-export function VerdictDashboard({ result }: VerdictDashboardProps) {
-  const { evaluation, aiExplanation, productName } = result;
   const [selectedSymbol, setSelectedSymbol] = useState<string>(
-    evaluation.worstAsset?.symbol ?? evaluation.assets[0]?.symbol ?? ""
+    bestAsset?.symbol ?? assets[0]?.symbol ?? ""
   );
 
   useEffect(() => {
-    setSelectedSymbol(
-      evaluation.worstAsset?.symbol ?? evaluation.assets[0]?.symbol ?? ""
-    );
-  }, [result.evaluationId, evaluation.worstAsset?.symbol]);
+    setSelectedSymbol(bestAsset?.symbol ?? assets[0]?.symbol ?? "");
+  }, [result, bestAsset, assets]);
 
   const activeAsset: EvaluatedAsset | undefined =
-    evaluation.assets.find((a) => a.symbol === selectedSymbol) ??
-    evaluation.assets[0];
+    assets.find((a) => a.symbol === selectedSymbol) ?? bestAsset ?? assets[0];
 
-  if (!activeAsset) return null;
+  const formatUsd = (val: number) =>
+    val.toLocaleString("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
 
-  const tone = regretTone(activeAsset.regretScore);
-  const maxFuture = Math.max(activeAsset.futureCost.bull, activeAsset.futureCost.current, 1);
+  const formatTokens = (val: number) => {
+    if (val === 0) return "0";
+    if (val >= 1000) return val.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    if (val >= 1) return val.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    return val.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  };
 
+  const getRegretTier = (score: number) => {
+    if (score <= 3.3) {
+      return {
+        label: "LOW REGRET",
+        badgeClass: "bg-[#E6F2EE] text-emerald-ink border-emerald-ink",
+      };
+    }
+    if (score <= 6.6) {
+      return {
+        label: "MODERATE REGRET",
+        badgeClass: "bg-[#FEF3C7] text-amber-ink border-amber-ink",
+      };
+    }
+    return {
+      label: "CRITICAL REGRET",
+      badgeClass: "bg-[#FDECE8] text-signal border-signal",
+    };
+  };
+
+  const markerLeftPct = activeAsset
+    ? Math.min(98, Math.max(0, (activeAsset.regretScore / 10) * 100))
+    : 0;
   return (
-    <section className="space-y-5">
-      {/* Top Recommendation Banner */}
-      <div className="rounded-2xl border border-[#d4a373]/30 bg-[#141414] p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {evaluation.canCoverWithSingleAsset && evaluation.bestAsset
-                ? `Recommended: Spend ${evaluation.bestAsset.tokensNeeded.toLocaleString()} ${evaluation.bestAsset.symbol}`
-                : evaluation.canAffordTotal
-                  ? "Recommended: Split-Asset Spend"
-                  : "Insufficient Portfolio Balance"}
-            </div>
-            <h2 className="text-2xl font-semibold tracking-tight text-[#f3f2ee]">
-              {productName}{" "}
-              <span className="font-mono text-[#d4a373]">
-                ${evaluation.purchasePriceUsd.toLocaleString()}
-              </span>
-            </h2>
-          </div>
+    <div className="hw-panel">
+      <div className="border-b-[1.5px] border-ink px-5 py-3 bg-recessed flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-[11px] font-bold uppercase tracking-widest">
+          02 // OPPORTUNITY-COST AUDIT SLIP
+        </span>
+        <div className="font-mono text-[11px] text-muted uppercase">
+          TARGET: <span className="text-ink font-semibold">{productName}</span> ({formatUsd(purchasePriceUsd)})
+        </div>
+      </div>
 
-          {evaluation.worstAsset && (
-            <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 px-4 py-2.5 text-right">
-              <p className="text-[11px] uppercase tracking-wider text-[#9a9891]">
-                Highest Regret Asset
-              </p>
-              <p className="mt-0.5 flex items-center justify-end gap-1.5 font-mono text-sm font-semibold text-rose-400">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Keep {evaluation.worstAsset.symbol} ({evaluation.worstAsset.regretScore}/10)
-              </p>
+      <div className="p-5 sm:p-6 border-b-[1.5px] border-ink">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          {!canAffordTotal ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 border-[1.5px] border-signal bg-[#FDECE8] text-signal font-mono text-xs font-bold uppercase tracking-wider">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>INSUFFICIENT PORTFOLIO LIQUIDITY</span>
+            </div>
+          ) : !canCoverWithSingleAsset ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 border-[1.5px] border-amber-ink bg-[#FEF3C7] text-amber-ink font-mono text-xs font-bold uppercase tracking-wider">
+              <Split className="w-4 h-4 shrink-0" />
+              <span>SPLIT-ASSET SPEND RECOMMENDED</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 border-[1.5px] border-emerald-ink bg-[#E6F2EE] text-emerald-ink font-mono text-xs font-bold uppercase tracking-wider">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>CLEARED TO SPEND: {bestAsset?.symbol ?? "ASSET"}</span>
+            </div>
+          )}
+
+          {worstAsset && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-signal bg-[#FDECE8] text-signal font-mono text-[11px] font-semibold uppercase tracking-wider">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                KEEP {worstAsset.symbol} ({worstAsset.regretScore.toFixed(1)}/10)
+              </span>
             </div>
           )}
         </div>
 
-        {/* Gemini Explanation Layer */}
-        <p className="mt-4 border-l-2 border-[#d4a373] pl-4 text-sm leading-relaxed text-[#f3f2ee]/90">
-          {aiExplanation}
-        </p>
+        <div className="bg-recessed/70 border-l-[3px] border-ink pl-4 pr-3 py-3">
+          <p className="font-mono text-[10px] uppercase tracking-widest text-muted mb-1">
+            ADVISOR VERDICT // DETERMINISTIC ENGINE SUMMARY
+          </p>
+          <p className="text-sm sm:text-base leading-relaxed font-medium text-ink">
+            {aiExplanation}
+          </p>
+        </div>
 
-        {/* Split-Spend Plan (shown when no single token covers the item) */}
-        {!evaluation.canCoverWithSingleAsset && evaluation.splitPlan.length > 0 && (
-          <div className="mt-5 rounded-xl border border-white/10 bg-[#0d0d0d] p-4">
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#d4a373]">
-              <Layers className="h-3.5 w-3.5" />
-              Optimal Split-Spend Allocation
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {evaluation.splitPlan.map((leg) => (
+        {splitPlan.length > 0 && (
+          <div className="mt-4 border-[1.5px] border-ink bg-card p-3.5">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5" />
+                OPTIMAL SPLIT-SPEND ALLOCATION
+              </span>
+              <span className="font-mono text-[11px] text-muted">
+                {splitPlan.length} LEGS
+              </span>
+            </div>
+            <div className="divide-y divide-ink/20 border-t border-b border-ink/20">
+              {splitPlan.map((leg) => (
                 <div
                   key={leg.symbol}
-                  className="rounded-lg border border-white/10 bg-[#141414] px-3 py-2 text-xs"
+                  className="py-2 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
                 >
-                  <span className="font-semibold text-[#f3f2ee]">{leg.symbol}</span>{" "}
-                  <span className="font-mono text-[#d4a373]">${leg.usdAmount}</span>{" "}
-                  <span className="text-[#9a9891]">
-                    ({leg.tokenAmount} · {leg.pctOfHoldingSold}% of bag)
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold px-1.5 py-0.5 bg-recessed border border-ink">
+                      {leg.symbol}
+                    </span>
+                    <span className="text-muted">
+                      {formatTokens(leg.tokenAmount)} {leg.symbol}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 tabular-nums">
+                    <span className="font-bold">{formatUsd(leg.usdAmount)}</span>
+                    <span className="text-[11px] text-muted">
+                      ({leg.pctOfHoldingSold.toFixed(1)}% of bag)
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -99,147 +165,171 @@ export function VerdictDashboard({ result }: VerdictDashboardProps) {
         )}
       </div>
 
-      {/* Asset Switcher Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs text-[#9a9891]">Inspect asset:</span>
-        {evaluation.assets.map((asset) => {
-          const isSelected = asset.symbol === activeAsset.symbol;
-          const isBest = evaluation.bestAsset?.symbol === asset.symbol;
-          return (
-            <button
-              key={asset.symbol}
-              type="button"
-              onClick={() => setSelectedSymbol(asset.symbol)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
-                isSelected
-                  ? "border-[#d4a373] bg-[#d4a373]/15 text-[#f3f2ee]"
-                  : "border-white/10 bg-[#141414] text-[#9a9891] hover:border-white/25 hover:text-[#f3f2ee]"
-              }`}
-            >
-              <span>{asset.symbol}</span>
-              <span className="font-mono text-[11px] opacity-80">
-                {asset.regretScore}/10
-              </span>
-              {isBest && (
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                  Best
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Two-Column Engine Breakdown */}
-      <div className="grid gap-5 md:grid-cols-2">
-        {/* Left: Regret Engine + Allocation Impact */}
-        <div className="rounded-2xl border border-white/10 bg-[#141414] p-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-wider text-[#9a9891]">
-                Regret Score · {activeAsset.symbol}
-              </p>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className={`font-mono text-4xl font-semibold ${tone.text}`}>
-                  {activeAsset.regretScore.toFixed(1)}
-                </span>
-                <span className="text-sm text-[#9a9891]">/ 10</span>
-              </div>
-            </div>
-            <span className={`rounded-full border border-white/10 px-2.5 py-1 text-xs ${tone.text}`}>
-              {tone.label}
-            </span>
+      {assets.length > 0 && (
+        <div className="border-b-[1.5px] border-ink bg-recessed px-5 py-3">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-muted mb-2">
+            INSPECT PORTFOLIO TOKEN // CLICK TO AUDIT SCENARIOS
           </div>
-
-          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${tone.bar}`}
-              style={{ width: `${Math.min(100, activeAsset.regretScore * 10)}%` }}
-            />
-          </div>
-
-          <dl className="mt-6 grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-white/5 bg-[#0d0d0d] p-3">
-              <dt className="text-[#9a9891]">Item Cost in {activeAsset.symbol}</dt>
-              <dd className="mt-1 font-mono text-sm font-semibold text-[#f3f2ee]">
-                {activeAsset.tokensNeeded.toLocaleString()} {activeAsset.symbol}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-white/5 bg-[#0d0d0d] p-3">
-              <dt className="text-[#9a9891]">% of Holding Sold</dt>
-              <dd className="mt-1 font-mono text-sm font-semibold text-[#f3f2ee]">
-                {activeAsset.canCoverFullPurchase
-                  ? `${activeAsset.pctOfHoldingSold}%`
-                  : `Exceeds bag (${activeAsset.pctOfHoldingSold}%)`}
-              </dd>
-            </div>
-            <div className="col-span-2 rounded-xl border border-white/5 bg-[#0d0d0d] p-3">
-              <dt className="text-[#9a9891]">Portfolio Impact</dt>
-              <dd className="mt-1 text-sm text-[#f3f2ee]">{activeAsset.portfolioImpact}</dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* Right: Future Cost Engine */}
-        <div className="rounded-2xl border border-white/10 bg-[#141414] p-6">
-          <div className="flex items-center justify-between">
-            <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#9a9891]">
-              <TrendingUp className="h-3.5 w-3.5 text-[#d4a373]" />
-              Future Cost Simulation
-            </p>
-            <span className="font-mono text-xs text-[#9a9891]">
-              ATH ${activeAsset.athPrice.toLocaleString()}
-            </span>
-          </div>
-
-          <div className="mt-5 space-y-4">
-            {[
-              {
-                label: "Bear Case (-20%)",
-                value: activeAsset.futureCost.bear,
-                barClass: "bg-white/30",
-              },
-              {
-                label: "Current Cost",
-                value: activeAsset.futureCost.current,
-                barClass: "bg-[#f3f2ee]",
-              },
-              {
-                label: `If ${activeAsset.symbol} Revisits ATH`,
-                value: activeAsset.futureCost.bull,
-                barClass: activeAsset.isStablecoin ? "bg-emerald-500" : "bg-[#d4a373]",
-              },
-            ].map((row) => (
-              <div key={row.label}>
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="text-[#9a9891]">{row.label}</span>
-                  <span className="font-mono font-semibold text-[#f3f2ee]">
-                    ${row.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          <div className="flex flex-wrap gap-2">
+            {assets.map((asset) => {
+              const isSelected = asset.symbol === activeAsset?.symbol;
+              const isBest = bestAsset?.symbol === asset.symbol;
+              return (
+                <button
+                  key={asset.symbol}
+                  type="button"
+                  onClick={() => setSelectedSymbol(asset.symbol)}
+                  className={`px-3 py-1.5 font-mono text-xs border-[1.5px] border-ink transition-all cursor-pointer flex items-center gap-2 ${
+                    isSelected
+                      ? "bg-ink text-card font-bold translate-x-[1px] translate-y-[1px]"
+                      : "bg-card text-ink hover:bg-paper"
+                  }`}
+                >
+                  <span>{asset.symbol}</span>
+                  <span
+                    className={`text-[10px] tabular-nums ${
+                      isSelected ? "text-card/80" : "text-muted"
+                    }`}
+                  >
+                    {asset.regretScore.toFixed(1)}
                   </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
-                    style={{ width: `${Math.max(4, (row.value / maxFuture) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 rounded-xl border border-white/5 bg-[#0d0d0d] p-3 text-xs text-[#9a9891]">
-            Holding{" "}
-            <span className="font-mono text-[#f3f2ee]">
-              {activeAsset.amountHeld.toLocaleString()} {activeAsset.symbol}
-            </span>{" "}
-            worth{" "}
-            <span className="font-mono text-[#f3f2ee]">
-              ${activeAsset.balanceUsd.toLocaleString()}
-            </span>{" "}
-            at ${activeAsset.currentPrice.toLocaleString()}/token.
+                  {isBest && (
+                    <span
+                      className={`text-[9px] uppercase px-1 border ${
+                        isSelected
+                          ? "border-card/50 bg-emerald-ink text-white"
+                          : "border-emerald-ink bg-[#E6F2EE] text-emerald-ink"
+                      }`}
+                    >
+                      BEST
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-      </div>
-    </section>
+      )}
+
+      {activeAsset && (
+        <div className="p-5 sm:p-6 space-y-6">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="font-mono text-xs font-bold uppercase tracking-wider">
+                  REGRET INDEX // {activeAsset.name} ({activeAsset.symbol})
+                </h3>
+                <p className="text-xs text-muted mt-0.5">{activeAsset.portfolioImpact}</p>
+              </div>
+              {(() => {
+                const tier = getRegretTier(activeAsset.regretScore);
+                return (
+                  <div
+                    className={`px-2.5 py-1 border font-mono text-xs font-bold tabular-nums ${tier.badgeClass}`}
+                  >
+                    {activeAsset.regretScore.toFixed(1)} / 10 — {tier.label}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="border-[1.5px] border-ink bg-paper p-3.5">
+              <div className="relative h-7 regret-ruler mb-1.5">
+                <div
+                  className="absolute top-0 bottom-0 w-1 bg-ink transition-all duration-300"
+                  style={{ left: `${markerLeftPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between font-mono text-[10px] text-muted tabular-nums">
+                <span>0.0 (SAFE)</span>
+                <span>2.5</span>
+                <span>5.0 (NEUTRAL)</span>
+                <span>7.5</span>
+                <span>10.0 (SEVERE)</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+              <div className="border border-ink bg-card p-3">
+                <div className="font-mono text-[10px] text-muted uppercase">TOKENS NEEDED</div>
+                <div className="font-mono text-xs sm:text-sm font-bold tabular-nums mt-1">
+                  {formatTokens(activeAsset.tokensNeeded)} {activeAsset.symbol}
+                </div>
+              </div>
+
+              <div className="border border-ink bg-card p-3">
+                <div className="font-mono text-[10px] text-muted uppercase">BAG LIQUIDATED</div>
+                <div
+                  className={`font-mono text-xs sm:text-sm font-bold tabular-nums mt-1 ${
+                    !activeAsset.canCoverFullPurchase ? "text-signal" : "text-ink"
+                  }`}
+                >
+                  {activeAsset.pctOfHoldingSold.toFixed(1)}%
+                  {!activeAsset.canCoverFullPurchase && " (SHORT)"}
+                </div>
+              </div>
+
+              <div className="border border-ink bg-card p-3">
+                <div className="font-mono text-[10px] text-muted uppercase">OPP. COST SCORE</div>
+                <div className="font-mono text-xs sm:text-sm font-bold tabular-nums mt-1">
+                  {activeAsset.opportunityCostScore} / 100
+                </div>
+              </div>
+
+              <div className="border border-ink bg-card p-3">
+                <div className="font-mono text-[10px] text-muted uppercase">YOUR HOLDING</div>
+                <div className="font-mono text-xs sm:text-sm font-bold tabular-nums mt-1">
+                  {formatTokens(activeAsset.amountHeld)} ({formatUsd(activeAsset.balanceUsd)})
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t-[1.5px] border-ink pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider">
+                FUTURE COST TRAJECTORY // {formatTokens(activeAsset.tokensNeeded)}{" "}
+                {activeAsset.symbol} VALUATION
+              </h3>
+              <span className="font-mono text-[11px] text-muted tabular-nums">
+                SPOT: {formatUsd(activeAsset.currentPrice)} | ATH: {formatUsd(activeAsset.athPrice)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="border-[1.5px] border-ink bg-paper p-3.5">
+                <div className="flex items-center justify-between font-mono text-[10px] text-muted uppercase">
+                  <span>BEAR CASE (-20%)</span>
+                  <TrendingDown className="w-3.5 h-3.5 text-emerald-ink" />
+                </div>
+                <div className="font-mono text-lg font-bold tabular-nums mt-1.5 text-emerald-ink">
+                  {formatUsd(activeAsset.futureCost.bear)}
+                </div>
+              </div>
+
+              <div className="border-[1.5px] border-ink bg-card p-3.5">
+                <div className="flex items-center justify-between font-mono text-[10px] text-muted uppercase">
+                  <span>CURRENT STICKER COST</span>
+                  <Minus className="w-3.5 h-3.5 text-ink" />
+                </div>
+                <div className="font-mono text-lg font-bold tabular-nums mt-1.5">
+                  {formatUsd(activeAsset.futureCost.current)}
+                </div>
+              </div>
+
+              <div className="border-[1.5px] border-ink bg-[#FDECE8] p-3.5">
+                <div className="flex items-center justify-between font-mono text-[10px] text-signal font-bold uppercase">
+                  <span>BULL CASE (IF {activeAsset.symbol} REVISITS ATH)</span>
+                  <TrendingUp className="w-3.5 h-3.5 text-signal" />
+                </div>
+                <div className="font-mono text-lg font-bold tabular-nums mt-1.5 text-signal">
+                  {formatUsd(activeAsset.futureCost.bull)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
-}
+};
